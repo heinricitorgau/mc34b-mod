@@ -15,7 +15,9 @@ Model: the same equations as the 6P3S-E / 6P3P subcircuits in models/tubes_amp.i
   Ig2 = max(Vg2/MU + Vg1, 0)^EX / KG2           (KG2 set from the sheet's screen current)
 Fitted: MU, EX, KG1, KP, KVB, LAM by least squares on log(Ia). LAM (plate-voltage slope above the knee)
 is an addition to Koren's form; LAM = 0 gives the original equation. Requires numpy, scipy, matplotlib.
-The Python model is checked against the SPICE subcircuit in ngspice at a few points.
+The Python model is checked against the SPICE subcircuit in ngspice at a few points; the script exits
+non-zero if ngspice returns no result or the two differ by more than SPICE_TOL (0.1 %), so a subcircuit
+edited out of step with ia_model() cannot pass silently.
 """
 import csv
 import os
@@ -36,6 +38,9 @@ TUBES = {   # name: (data file, screen current at 250/250/-14 (A), where that va
 }
 V3 = dict(MU=8.7, EX=1.35, KG1=1640, KP=48, KVB=12, LAM=0)    # previous single-point fit (docs/DESIGN.md 4.9)
 PK = ("MU", "EX", "KG1", "KP", "KVB", "LAM")
+# Python vs SPICE plate current. The two implement the same equation and agree to about 1e-5;
+# the only intended difference is the subcircuit's 1 G plate leak (RCP), well under 1e-5 here.
+SPICE_TOL = 1e-3
 
 
 def softp(x):
@@ -92,13 +97,17 @@ def spice_check(name, pars):
     net += ".control\nop\n" + "".join(f"print -i(VA{i})\n" for i in range(len(pts))) + ".endc\n.end\n"
     o, _ = mf.ngspice(net)
     got = [float(x) for x in re.findall(r"(?i)-i\(va\d+\)\s*=\s*(\S+)", o)]
+    if len(got) != len(pts):
+        # zip() would silently drop the missing points and the check would print nothing
+        tail = "\n".join(o.strip().splitlines()[-15:]) or "(no output)"
+        sys.exit(f"{name}: ngspice returned {len(got)} of {len(pts)} currents; last lines of its output:\n{tail}")
     want = [ia_model([pars[k] for k in PK], np.array([g1]), np.array([g2]), np.array([a]))[0]
             for g2, g1, a in pts]
     return list(zip(pts, want, got))
 
 
 def main():
-    rows, fits = [], {}
+    rows, fits, mismatches = [], {}, []
     for name, (fn, ig2, ig2_note) in TUBES.items():
         d = load(fn)
         p = fit(d)
@@ -116,13 +125,20 @@ def main():
         print(f"   rms / max error: v3 {e_old[0]:.1f} / {e_old[1]:.0f} %  ->  fit {e_new[0]:.1f} / {e_new[1]:.0f} %  ({len(d['Ia_mA'])} points)")
         print(f"   250/250/-14 V: Ia {ia*1e3:.1f} mA, Ig2 {ig2_14*1e3:.1f} mA, gm {gm*1e3:.2f} mA/V, ri {ri/1e3:.0f} k")
         for pt, want, got in spice_check(name, pars):
-            print(f"   SPICE check {pt}: python {want*1e3:.3f} mA, ngspice {got*1e3:.3f} mA")
+            ok = abs(got / want - 1) <= SPICE_TOL
+            print(f"   SPICE check {pt}: python {want*1e3:.3f} mA, ngspice {got*1e3:.3f} mA"
+                  + ("" if ok else f"  MISMATCH (> {SPICE_TOL:.1%})"))
+            if not ok:
+                mismatches.append(f"{name} {pt}")
         rows.append((name, *[pars[k] for k in ("MU", "EX", "KG1", "KG2", "KP", "KVB", "LAM")], e_old[0], e_new[0], e_new[1],
                      ia * 1e3, ig2_14 * 1e3, gm * 1e3, ri / 1e3, len(d["Ia_mA"]), ig2_note))
     mf.write_csv("tube_fit.csv", ["tube", "MU", "EX", "KG1", "KG2", "KP", "KVB", "LAM", "rms_err_v3_pct", "rms_err_fit_pct",
                                   "max_err_fit_pct", "Ia_250_250_m14_mA", "Ig2_mA", "gm_mA_per_V", "ri_kohm", "n_points",
                                   "screen_current_basis"], rows)
     plot(fits)
+    if mismatches:
+        sys.exit(f"Python model and SPICE subcircuit disagree at {len(mismatches)} point(s): "
+                 + ", ".join(mismatches) + ". Do not copy these parameters into tubes_amp.inc.")
 
 
 def plot(fits):
