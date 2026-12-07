@@ -39,7 +39,7 @@
 5. `python tools/ci_check.py` 必須全部通過（CI 在每次 push 與 PR 都會跑，`.github/workflows/ci.yml`，另外檢查提交的 `.asc` / `.asy` 與 `make_schematic.py` 的輸出一致）。
 6. 更新 `TODO.md`。
 
-改功率管模型時：`python tools/fit_tubes.py` 擬合後把參數寫回 `tubes_amp.inc`，同時更新 `amp_channel_v1.cir` 的 `KGA` / `KGB`（實例用 `KG1={KGA}` 覆寫模型預設值）與 `make_figures.py` 的 `NOM`、圖 9 / 18 / 19 的 KG1 數值。
+改功率管模型時：`python tools/fit_tubes.py` 擬合後把參數寫回 `tubes_amp.inc`，同時更新 `amp_channel_v1.cir` 的 `KGA` / `KGB`（實例用 `KG1={KGA}` 覆寫模型預設值）與 `make_figures.py` 的 `NOM`（圖 9 / 18 / 19 的 KG1 都由 `NOM` 推得，`tools/ci_check.py` 會比對 `NOM` 與模型檔）。
 
 變更偏壓相關的東西（管子模型、`VB`、分壓電阻）後，要重新調整：單聲道 `VB`（`trim_bias()`，目標每管 34.4 mA），以及立體聲的可變電阻位置 `WA` / `WB`（在 `make_figures.py` 的 `build_stereo()` 中）。
 

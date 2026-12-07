@@ -511,7 +511,7 @@ def fig9():
     """Idle ripple: C1, B+, and hum at the speaker for a matched / mismatched pair."""
     win = "tran 10u 0.55 0.5 10u"
     d = ng_wrdata(stereo(0), win, ["v(raw)", "v(bp)", "v(outl)"])
-    dm = ng_wrdata(stereo(0, KGB="1783"), win, ["v(outl)"])
+    dm = ng_wrdata(stereo(0, KGB=KGB_LOW), win, ["v(outl)"])
     t = (d[:, 0] - d[0, 0]) * 1e3
 
     def ac(y):                       # remove mean and slow settling drift
@@ -1045,6 +1045,13 @@ NOM = {"X1": dict(KG1=1414, MU=97.5),      # 6N2  (V1)
        "X5": dict(KG1=1698, MU=10.33),       # 6P3S-E (V3)
        "X6": dict(KG1=1698, MU=10.33)}       # 6P3S-E (V4)
 IK_TARGET = 34.4e-3                         # per-tube idle current the bias is trimmed to
+# The studies below scale these nominal values rather than repeating the numbers,
+# so a refit only has to change NOM (which tools/ci_check.py compares with
+# models/tubes_amp.inc).  KGB_LOW is V4 drawing about 5 % less current
+# (Ia ~ 1/KG1), the mismatched pair of figs 9 and 19; rounded to a whole
+# number so it stays the same netlist text as the value used for the results.
+KGB_NOM = f"{NOM['X6']['KG1']:g}"
+KGB_LOW = f"{round(NOM['X6']['KG1'] * 1.05)}"
 
 
 def chan_t(tubes=None, extra="", **over):
@@ -1149,7 +1156,7 @@ def fig18():
     mis = [0.8, 0.87, 0.93, 1.0, 1.07, 1.15, 1.25]
     def mis_case(k_tr):
         k, tr = k_tr
-        return k, tr, spread_case({"X6": dict(KG1=1698 * k)}, tr)
+        return k, tr, spread_case({"X6": dict(KG1=NOM["X6"]["KG1"] * k)}, tr)
     res_mis = list(pool.map(mis_case, [(k, tr) for tr in (False, True) for k in mis]))
     for k, tr, r in res_mis:
         rows.append(("pair_mismatch", f"V4 KG1 x{k}", "trimmed" if tr else "fixed -42.9 V", r))
@@ -1157,7 +1164,7 @@ def fig18():
     sh = [0.8, 0.9, 1.0, 1.1, 1.25]
     def sh_case(k_tr):
         k, tr = k_tr
-        tubes = {"X5": dict(KG1=1698 * k), "X6": dict(KG1=1698 * k)}
+        tubes = {n: dict(KG1=NOM[n]["KG1"] * k) for n in ("X5", "X6")}
         r = spread_case(tubes, tr)
         over = dict(VB=f"{r['vb']:.5f}", DVB=f"{r['dvb']:.5f}") if tr else {}
         r["pmax"] = pmax_t(chan_t(tubes, **over))
@@ -1167,9 +1174,11 @@ def fig18():
         rows.append(("common_shift", f"V3+V4 KG1 x{k}", "trimmed" if tr else "fixed -42.9 V", r))
     # (e) driver tubes (output bias trimmed, as on a finished amp)
     drv = [0.75, 0.87, 1.0, 1.15, 1.33]
-    drv_sets = [("6N2 (V1) KG1", lambda k: {"X1": dict(KG1=1414 * k)}),
-                ("6N1 both halves KG1", lambda k: {"X3": dict(KG1=1202 * k), "X4": dict(KG1=1202 * k)}),
-                ("6N1 halves mismatched", lambda k: {"X4": dict(KG1=1202 * k)})]
+    def scaled(names, k):
+        return {n: dict(KG1=NOM[n]["KG1"] * k) for n in names}
+    drv_sets = [("6N2 (V1) KG1", lambda k: scaled(("X1",), k)),
+                ("6N1 both halves KG1", lambda k: scaled(("X3", "X4"), k)),
+                ("6N1 halves mismatched", lambda k: scaled(("X4",), k))]
     def drv_case(job):
         name, fn, k = job
         return name, k, spread_case(fn(k), True)
@@ -1333,10 +1342,10 @@ def fig19():
     fig.tight_layout()
     # hum at 120 Hz: bias supply vs ideal bias, matched and 5 % mismatched pair
     for rb in (True, False):
-        for kgb in ("1698", "1783"):
+        for kgb in (KGB_NOM, KGB_LOW):
             d = ng_wrdata(stereo(0, real_bias=rb, KGB=kgb), "tran 10u 0.55 0.5 10u", ["v(outl)", "v(xl.bias)", "v(nbus)"])
             t = d[:, 0] - d[0, 0]
-            rows.append(("hum_120Hz_rms_V", "bias supply" if rb else "ideal bias", "matched" if kgb == "1698" else "V4 5 % low",
+            rows.append(("hum_120Hz_rms_V", "bias supply" if rb else "ideal bias", "matched" if kgb == KGB_NOM else "V4 5 % low",
                          _tone120(t, d[:, 1]), _tone120(t, d[:, 2]), _tone120(t, d[:, 3])))
     write_csv("fig19_bias_supply.csv", ["item", "case", "a", "b", "c", "d", "e", "f"],
               [tuple(r) + ("",) * (8 - len(r)) for r in rows])
