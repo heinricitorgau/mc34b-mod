@@ -1610,6 +1610,11 @@ def fig21():
 ALL = dict(fig1=fig1, fig2=fig2, fig3=fig3, fig4=fig4, fig5=fig5, fig6=fig6, fig7=fig7,
            fig8=fig8, fig9=fig9, fig10=fig10, fig11=fig11, fig12=fig12, fig13=fig13, fig14=fig14, fig15=fig15, fig16=fig16, fig17=fig17, fig18=fig18, plot18=plot_fig18, fig19=fig19, fig20=fig20, fig21=fig21, sat=lambda: print("  wrote", os.path.relpath(build_sat_cir(), ROOT)), plot11=plot_fig11, plot12=plot_fig12, stereo=lambda: print("  wrote", os.path.relpath(STEREO, ROOT)) if build_stereo() else None)
 if __name__ == "__main__":
+    # Check every name before running any: a target can take tens of minutes, so a typo in the last
+    # one must not surface as a KeyError only after the earlier ones have finished.
+    unknown = [k for k in sys.argv[1:] if k not in ALL]
+    if unknown:
+        sys.exit(f"unknown target(s): {' '.join(unknown)}\navailable: {' '.join(ALL)}")
     for k in (sys.argv[1:] or ALL):
         print(k)
         ALL[k]()
