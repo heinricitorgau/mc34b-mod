@@ -56,11 +56,11 @@ mc34b-mod/
 13. OPT 繞組電容：`CPP`（屏對屏）、`CPS`（初次級，平均分到兩端）；預設 1 pF = 不加。例：`.param CPP=300p CPS=1n`。屏對屏 RC 是 `RPZ`、`CPZ`（`RPZ=1e9` = 拿掉，即 v1.4）。
 14. 圖形化電路圖：LTspice 開啟 `simulations/ltspice/amp_channel_v1.asc`（同資料夾的 `mc34b_*.asy` 是管子與喇叭的符號）。每個接腳都用網路標籤（net label）連到網表的節點名稱，所以畫面上沒有導線，但電路與 `.cir` 完全相同。它由 `python tools/make_schematic.py` 從 `.cir` 產生，並會把電路圖讀回來與網表比對（每個元件的節點、數值、AC 數值與子電路參數，元件數量，以及每一行指令）；改電路請改 `.cir` 再重新產生。
 
-15. OPT 鐵心飽和：`amp_channel_v1_sat.cir`，或在腳本中用 `channel(OPT="sat", LSAT=..., LMUL=..., IDCX=...)`（§4.10）。長時間的掃描可設環境變數 `MF_CACHE=<資料夾>`，把每次 ngspice 的結果存起來，中斷後重跑會跳過已完成的部分。
+15. OPT 鐵心飽和：`amp_channel_v1_sat.cir`，或在腳本中用 `channel(OPT="sat", LSAT=..., LMUL=..., IDCX=...)`（§4.10）。長時間的掃描可設環境變數 `MF_CACHE=<資料夾>`，把每次 ngspice 的結果存起來，中斷後重跑會跳過已完成的部分。快取依網表與其引用的模型檔內容辨識，因此修改 `models/*.inc` 後會重新模擬，不會傳回舊結果。
 
 16. 功率管擬合：`python tools/fit_tubes.py` 會讀 `docs/data/tube_curves/*.csv`、擬合、印出參數並與 ngspice 的子電路核對，再畫圖 22（需要 scipy）。擬合結果要手動寫回 `models/tubes_amp.inc` 的 `PARAMS:`，並重新調整偏壓（`VB`、`WA` / `WB`）。
 
-**檢查基準**（約 30 秒，CI 執行的就是這個）：`python tools/ci_check.py` 會重新產生電路圖、用 ngspice 執行每個網表，確認複製到網表（`KGA` / `KGB`）與 `make_figures.py`（`NOM`）的管子常數仍與 `models/tubes_amp.inc` 一致，並重新量測主要數字與迴路穩定裕度，與 README 所列的數值比對。
+**檢查基準**（約 30 秒，CI 執行的就是這個）：`python tools/ci_check.py` 會重新產生電路圖、用 ngspice 執行每個網表，確認複製到網表（`KGA` / `KGB`）與 `make_figures.py`（`NOM`）的管子常數仍與 `models/tubes_amp.inc` 一致，檢查 `MF_CACHE` 的快取鍵會隨模型檔改變，並重新量測主要數字與迴路穩定裕度，與 README 所列的數值比對。
 
 **重新產生圖表**（需要 [ngspice](https://ngspice.sourceforge.io/) 與 Python 的 numpy、matplotlib）：
 

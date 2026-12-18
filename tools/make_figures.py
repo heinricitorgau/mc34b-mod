@@ -62,15 +62,29 @@ NGSPICE = shutil.which("ngspice_con") or shutil.which("ngspice")
 if not NGSPICE:
     sys.exit("ngspice not found on PATH (Windows: add the folder containing ngspice_con.exe)")
 
-# Optional result cache: set MF_CACHE=<dir> to keep every ngspice result keyed by its netlist, so a long
-# run can be split into several shorter runs (each one skips what is already done). Off by default.
+# Optional result cache: set MF_CACHE=<dir> to keep every ngspice result keyed by its netlist and the model
+# files it includes, so a long run can be split into several shorter runs (each one skips what is already
+# done). Off by default.
 CACHE = os.environ.get("MF_CACHE")
 
 
-def _cache_path(text, ext):
+def _cache_key(text):
+    """SHA-1 of a netlist plus the contents of every file it .includes.
+
+    The netlist only names models/*.inc, so hashing the text alone would return results simulated with the
+    old tube model after the .inc is edited.  The model files do not include further files themselves.
+    """
     import hashlib
+    h = hashlib.sha1(text.encode())
+    for path in re.findall(r"(?im)^\.include\s+(\S+)", text):
+        with open(path, "rb") as fh:
+            h.update(hashlib.sha1(fh.read()).digest())
+    return h.hexdigest()
+
+
+def _cache_path(text, ext):
     os.makedirs(CACHE, exist_ok=True)
-    return os.path.join(CACHE, hashlib.sha1(text.encode()).hexdigest() + ext)
+    return os.path.join(CACHE, _cache_key(text) + ext)
 
 
 def ngspice(netlist, timeout=180):

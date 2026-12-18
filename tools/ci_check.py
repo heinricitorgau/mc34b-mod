@@ -13,9 +13,10 @@ and fails if one has drifted:
   2. every netlist in simulations/ltspice/ runs in ngspice;
   3. the tube constants copied out of models/tubes_amp.inc (the netlist's
      KGA / KGB, NOM in make_figures.py) still match the model file;
-  4. operating point, gain, bandwidth, damping factor, THD at 10 W and power
+  4. the MF_CACHE key changes when an included model file changes;
+  5. operating point, gain, bandwidth, damping factor, THD at 10 W and power
      at 1 % THD match the README within the tolerances below;
-  5. loop stability into 4 ohm, the estimated ELT 10 and no load meets the
+  6. loop stability into 4 ohm, the estimated ELT 10 and no load meets the
      pass marks used throughout the write-up (phase margin >= 20 deg, gain
      margin >= 3 dB).
 
@@ -31,6 +32,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 import matplotlib
 
@@ -121,6 +123,25 @@ def check_model_sync():
         report(f"netlist {p}", v == kg1, f"{v:g} (6P3S-E KG1 {kg1:g})")
 
 
+def check_cache_key():
+    """MF_CACHE must not hand back results simulated with an older model file.
+
+    The netlist text is the same before and after an edit to models/*.inc, so the
+    key has to cover the included file's contents as well.
+    """
+    print("MF_CACHE key")
+    with tempfile.TemporaryDirectory() as d:
+        inc = os.path.join(d, "model.inc").replace("\\", "/")
+        net = f"* test\n.include {inc}\n.end\n"
+        keys = []
+        for text in (".param KG1=1\n", ".param KG1=2\n", ".param KG1=1\n"):
+            with open(inc, "w") as fh:
+                fh.write(text)
+            keys.append(mf._cache_key(net))
+    ok = keys[0] != keys[1] and keys[0] == keys[2]
+    report("follows included models", ok, "changes with the .inc, stable otherwise" if ok else "ignores the .inc contents")
+
+
 def check_baseline():
     print("baseline v1.5 against the README")
     op = mf.channel_op()
@@ -151,6 +172,7 @@ if __name__ == "__main__":
     check_schematic()
     check_netlists()
     check_model_sync()
+    check_cache_key()
     check_baseline()
     check_stability()
     if failures:

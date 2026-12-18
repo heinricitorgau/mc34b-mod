@@ -55,7 +55,7 @@
 - 冷機開機暫態要 `.options method=gear` 並拿掉 `.ic`。
 - 機器只有 2 顆 CPU；長時間掃描用 `ThreadPoolExecutor(2)`，背景執行並設足夠的 timeout。
 - 停止背景 Python 時不要用會比對到自己 shell 指令的 `pkill -f`。
-- 在使用者電腦上跑時，每個指令最長約 3 分鐘、背景程序會被結束：設 `MF_CACHE=<資料夾>` 後重複執行同一個指令，每次接著做（結果依網表快取）。那台電腦沒有系統安裝的 ngspice，用的是解開在 `$HOME/ngs` 的 ngspice 36（`PATH` 與 `SPICE_LIB_DIR` 要指過去）。
+- 在使用者電腦上跑時，每個指令最長約 3 分鐘、背景程序會被結束：設 `MF_CACHE=<資料夾>` 後重複執行同一個指令，每次接著做（結果依網表與其 `.include` 的模型檔內容快取）。那台電腦沒有系統安裝的 ngspice，用的是解開在 `$HOME/ngs` 的 ngspice 36（`PATH` 與 `SPICE_LIB_DIR` 要指過去）。
 
 ## Git
 
