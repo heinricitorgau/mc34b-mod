@@ -53,9 +53,40 @@ def ia_model(p, ug1, ug2, ua):
     return 2 * e1 ** ex / kg1 * np.arctan(ua / kvb) * (1 + lam * ua)
 
 
+COLUMNS = ("Ug2_V", "Ug1_V", "Ua_V", "Ia_mA")
+
+
 def load(fn):
-    rows = list(csv.DictReader(open(os.path.join(CURVES, fn), encoding="utf-8")))
-    a = {k: np.array([float(r[k]) for r in rows]) for k in ("Ug2_V", "Ug1_V", "Ua_V", "Ia_mA")}
+    """Read one digitized curve file; stop with the file and line of the first bad row.
+
+    The fit is on log(Ia) and the model divides by Ug2, so a zero or negative current (a point
+    read at cutoff), a blank or non-numeric cell, Ua <= 0 or Ug2 <= 0 would otherwise reach
+    least_squares as an inf / NaN residual and stop it with no hint of which row caused it.
+    utf-8-sig accepts the byte-order mark Excel writes when the file is saved as CSV UTF-8.
+    """
+    path = os.path.join(CURVES, fn)
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        missing = [c for c in ("source",) + COLUMNS if c not in (reader.fieldnames or [])]
+        if missing:
+            sys.exit(f"{path}: missing column(s) {', '.join(missing)}; header is {reader.fieldnames}")
+        rows = []
+        for r in reader:
+            where = f"{path}:{reader.line_num}"
+            try:
+                vals = {k: float(r[k]) for k in COLUMNS}
+            except (TypeError, ValueError):
+                sys.exit(f"{where}: non-numeric or empty cell in {[r.get(k) for k in COLUMNS]}")
+            bad = [k for k, v in vals.items() if not np.isfinite(v)]
+            bad += [k for k in ("Ug2_V", "Ua_V", "Ia_mA") if k not in bad and vals[k] <= 0]
+            if bad:
+                sys.exit(f"{where}: {', '.join(f'{k}={vals[k]:g}' for k in bad)} -- Ug2, Ua and Ia must be "
+                         "finite and > 0 (the fit is on log(Ia); leave cutoff points out instead of entering 0)")
+            vals["source"] = r["source"]
+            rows.append(vals)
+    if not rows:
+        sys.exit(f"{path}: no data rows")
+    a = {k: np.array([r[k] for r in rows]) for k in COLUMNS}
     a["src"] = np.array([r["source"] for r in rows])
     return a
 
