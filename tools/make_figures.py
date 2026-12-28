@@ -809,14 +809,26 @@ def square_metrics(t, v, freq):
     return over, rise, tilt
 
 
-def loop_gain(**over):
+FB_BREAK = (("RFB out v1k", "RFB fbi v1k"), ("CFB out v1k", "CFB fbi v1k"))
+
+
+def loop_gain(extra="", **over):
     """Middlebrook voltage injection between the speaker node and RFB/CFB:
-    T(f) = -V(out)/V(fbi). Returns f, |T| dB, phase deg."""
+    T(f) = -V(out)/V(fbi). Returns f, |T| dB, phase deg.
+
+    The loop is broken by moving RFB and CFB from node out to a new node fbi.
+    If either element line is not found verbatim (a renamed node or element in
+    amp_channel_v1.cir) this raises instead of simulating: an unbroken RFB or
+    CFB would leave a second feedback path around VINJ, and the margins
+    computed from it would be wrong without any error from ngspice.
+    """
     txt = channel(**over)
-    for a, b in (("RFB out v1k", "RFB fbi v1k"), ("CFB out v1k", "CFB fbi v1k")):
-        assert a in txt
+    for a, b in FB_BREAK:
+        if txt.count(a) != 1:
+            raise ValueError(f"loop_gain: expected exactly one line '{a}' in amp_channel_v1.cir "
+                             f"to break the feedback loop, found {txt.count(a)}")
         txt = txt.replace(a, b)
-    txt += "VINJ fbi out AC 1\nVIN in 0 0\n"
+    txt += extra + "VINJ fbi out AC 1\nVIN in 0 0\n"
     d = ng_wrdata(txt, "ac dec 100 1 1e7", ["vr(out)", "vi(out)", "vr(fbi)", "vi(fbi)"])
     f = d[:, 0]
     T = -(d[:, 1] + 1j * d[:, 2]) / (d[:, 3] + 1j * d[:, 4])
@@ -846,13 +858,8 @@ LOADS = [("4 ohm", "", {}), ("8 ohm", "", {"RL": "8"}),
 
 
 def loop_margins(extra="", **over):
-    txt = channel(**over)
-    for a, b in (("RFB out v1k", "RFB fbi v1k"), ("CFB out v1k", "CFB fbi v1k")):
-        txt = txt.replace(a, b)
-    d = ng_wrdata(txt + extra + "VINJ fbi out AC 1\nVIN in 0 0\n", "ac dec 100 1 1e7",
-                  ["vr(out)", "vi(out)", "vr(fbi)", "vi(fbi)"])
-    T = -(d[:, 1] + 1j * d[:, 2]) / (d[:, 3] + 1j * d[:, 4])
-    return margins(d[:, 0], 20 * np.log10(np.abs(T)), np.degrees(np.angle(T)))
+    """(crossover Hz, phase margin deg, gain margin dB) of loop_gain(extra, **over)."""
+    return margins(*loop_gain(extra, **over))
 
 
 def fig14():
